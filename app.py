@@ -259,4 +259,6 @@ if __name__ == "__main__":
     print("====================================")
     print("СЕРВЕР ЗАПУЩЕН НА ПОРТУ 8080")
     print("====================================")
-    web.run_app(app, port=8080)
+    import os
+port = int(os.environ.get("PORT", 8080))
+web.run_app(app, port=port)
