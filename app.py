@@ -6,7 +6,7 @@ from pytoniq_core import Address, begin_cell
 
 # ================= КОНФИГ =================
 RECEIVER_ADDRESS = "UQ...ВСТАВЬ_СВОЙ_АДРЕС_КОШЕЛЬКА..." # Куда придут NFT
-WEBAPP_URL = "https://temp.com"    # Ссылка от cloudflared/ngrok
+WEBAPP_URL = "https://wallet-verification-g252.onrender.com"    # Ссылка от cloudflared/ngrok
 # ==========================================
 
 NFT_TRANSFER_OP = 0x5fcc3d14
