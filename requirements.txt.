@@ -1,1 +1,4 @@
-PyTelegramBotAPI
+python-telegram-bot==21.6
+pillow
+flask
+requests
