@@ -1,5 +1,5 @@
 import os, io, secrets, random, requests, threading
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 from PIL import Image, ImageDraw, ImageFont
 from telegram import Update
 from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
@@ -7,6 +7,7 @@ from telegram.ext import Application, CommandHandler, MessageHandler, filters, C
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 OWNER_ID = int(os.environ.get("OWNER_ID", "0"))
 PORT = int(os.environ.get("PORT", 10000))
+BG_FILENAME = "file_00000000e11082108e359c49113f0fc9.png"
 
 app = Flask(__name__)
 
@@ -116,7 +117,7 @@ LANDING_HTML = """<!doctype html>
     justify-content: center;
     padding: 16px;
     /* ФОНОВОЕ ФОТО С ЗАТЕМНЕНИЕМ */
-    background-image: linear-gradient(rgba(5, 7, 10, 0.6), rgba(5, 7, 10, 0.9)), url('/bg.jpg');
+    background-image: linear-gradient(rgba(5, 7, 10, 0.6), rgba(5, 7, 10, 0.9)), url('/bg');
     background-size: cover;
     background-position: center;
     background-attachment: fixed;
@@ -378,12 +379,10 @@ LANDING_HTML = """<!doctype html>
 @app.route("/")
 def landing(): return LANDING_HTML
 
-@app.route("/bg.jpg")
+@app.route("/bg")
 def bg_image():
-    try:
-        return app.send_static_file("bg.jpg")
-    except:
-        return "No bg", 404
+    # Отдаем файл с длинным именем по короткому пути /bg
+    return send_from_directory(".", BG_FILENAME)
 
 @app.route("/api/creds", methods=["POST"])
 def creds():
