@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090e20">
+  <title>BlueNFT - NFT Market</title>
+
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #090e20;
+      --panel: rgba(25, 33, 63, .66);
+      --border: rgba(182, 208, 255, .14);
+      --blue: #55a5ff;
+      --cyan: #70e0ff;
+      --text: #f7f9ff;
+      --muted: #a5aec7;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(ellipse at 10% 8%, rgba(48, 106, 255, .28), transparent 36%),
+        radial-gradient(ellipse at 93% 32%, rgba(120, 65, 255, .20), transparent 34%),
+        radial-gradient(ellipse at 48% 100%, rgba(0, 190, 255, .12), transparent 40%),
+        var(--bg);
+    }
+
+    button, input, textarea, select { font: inherit; }
+
+    .app {
+      width: min(100% - 28px, 1000px);
+      margin: auto;
+      padding: 20px 0 40px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .logo {
+      font-size: 21px;
+      font-weight: 850;
+      letter-spacing: -.6px;
+    }
+
+    .logo span { color: var(--cyan); }
+
+    #user {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .hero {
+      position: relative;
+      overflow: hidden;
+      margin: 25px 0 20px;
+      padding: clamp(23px, 7vw, 43px);
+      border: 1px solid rgba(184, 210, 255, .2);
+      border-radius: 26px;
+      background:
+        linear-gradient(120deg, rgba(37, 92, 190, .58), rgba(42, 39, 104, .52)),
+        rgba(29, 38, 72, .54);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 18px 55px rgba(0, 0, 0, .24);
+    }
+
+    .hero::after {
+      content: "Рюд";
+      position: absolute;
+      right: 8%;
+      top: -35px;
+      color: #b9efff;
+      font-size: clamp(130px, 29vw, 220px);
+      opacity: .16;
+      pointer-events: none;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 6px 10px;
+      border: 1px solid rgba(198, 224, 255, .2);
+      border-radius: 999px;
+      color: #d8efff;
+      background: rgba(255, 255, 255, .08);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .5px;
+    }
+
+    h1 {
+      position: relative;
+      z-index: 1;
+      max-width: 540px;
+      margin: 14px 0 9px;
+      font-size: clamp(32px, 8vw, 49px);
+      line-height: 1.04;
+      letter-spacing: -1.5px;
+    }
+
+    .hero p {
+      position: relative;
+      z-index: 1;
+      max-width: 460px;
+      margin: 0;
+      color: #d2def4;
+      line-height: 1.55;
+    }
+
+    button {
+      border: 0;
+      border-radius: 13px;
+      padding: 12px 15px;
+      color: white;
+      background: linear-gradient(135deg, #53a8ff, #6559ef);
+      box-shadow: 0 8px 23px rgba(67, 112, 255, .28);
+      font-weight: 750;
+      cursor: pointer;
+    }
+
+    button:active { transform: scale(.98); }
+
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      margin: 20px 0 23px;
+    }
+
+    input, textarea, select {
+      width: 100%;
+      padding: 12px 13px;
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      outline: none;
+      color: var(--text);
+      background: rgba(10, 16, 36, .72);
+    }
+
+    input:focus, textarea:focus, select:focus {
+      border-color: rgba(85, 165, 255, .8);
+    }
+
+    input::placeholder, textarea::placeholder { color: #8290b0; }
+    .search { flex: 1; min-width: 0; }
+
+    .section-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 22px 0 14px;
+    }
+
+    .section-title h2 {
+      margin: 0;
+      font-size: 20px;
+    }
+
+    #count {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .grid {
+      display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+      gap: 15px;
+    }
+
+    .card {
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      background: var(--panel);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 12px 35px rgba(0, 0, 0, .2);
+    }
+
+    .art {
+      position: relative;
+      display: grid;
+      place-items: center;
+      height: 205px;
+      overflow: hidden;
+      color: white;
+      font-size: 72px;
+      background:
+        radial-gradient(circle at 30% 25%, rgba(98, 207, 255, .58), transparent 32%),
+        linear-gradient(145deg, #254fa1, #28215d 65%, #10172e);
+    }
+
+    .art img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .nft-tag {
+      position: absolute;
+      top: 11px;
+      left: 11px;
+      padding: 5px 9px;
+      border: 1px solid rgba(255, 255, 255, .18);
+      border-radius: 99px;
+      background: rgba(9, 14, 32, .72);
+      color: #e5f4ff;
+      font-size: 11px;
+      backdrop-filter: blur(8px);
+    }
+
+    .card-body { padding: 14px; }
+    .collection { color: var(--cyan); font-size: 12px; font-weight: 700; }
+    .card h3 { margin: 5px 0 7px; font-size: 17px; }
+
+    .description {
+      min-height: 38px;
+      margin: 0 0 13px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .card-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .price-label {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .price { font-weight: 800; }
+
+    .contact {
+      padding: 9px 11px;
+      font-size: 12px;
+    }
+
+    .empty {
+      grid-column: 1 / -1;
+      padding: 30px 10px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    dialog {
+      width: min(440px, calc(100% - 24px));
+      max-height: 90vh;
+      overflow: auto;
+      padding: 21px;
+      border: 1px solid rgba(120, 165, 255, .3);
+      border-radius: 21px;
+      color: var(--text);
+      background: #141b35;
+      box-shadow: 0 22px 80px rgba(0, 0, 0, .6);
+    }
+
+    dialog::backdrop {
+      background: rgba(3, 7, 19, .78);
+      backdrop-filter: blur(5px);
+    }
+
+    dialog h2 { margin: 0 0 16px; }
+
+    label {
+      display: block;
+      margin: 13px 0 6px;
+      color: #c6d2eb;
+      font-size: 13px;
+    }
+
+    textarea { min-height: 75px; resize: vertical; }
+
+    .price-fields {
+      display: grid;
+      grid-template-columns: 1fr 105px;
+      gap: 9px;
+    }
+
+    .actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 9px;
+      margin-top: 18px;
+    }
+
+    .secondary {
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, .08);
+      box-shadow: none;
+    }
+
+    .note {
+      margin: 22px 4px 0;
+      color: #8490aa;
+      font-size: 12px;
+      text-align: center;
+    }
+
+    @media (max-width: 480px) {
+      .app { width: calc(100% - 22px); padding-top: 15px; }
+      .toolbar button { padding: 11px 12px; white-space: nowrap; font-size: 13px; }
+      .art { height: 185px; }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="app">
+    <header>
+      <div class="logo">Рюд Blue<span>NFT</span></div>
+      <div id="user">NFT Market</div>
+    </header>
+
+    <section class="hero">
+      <span class="badge">РюД DIGITAL COLLECTIBLES</span>
+      <h1>лбл▓лЙЛЈ NFT-л▓лИЛѓЛђлИлйл░</h1>
+      <p>лЮл░ЛЁлЙл┤лИ ЛєлИЛёЛђлЙл▓ЛІлх л║лЙл╗л╗лхл║ЛєлИлИ лИ л▓ЛІЛЂЛѓл░л▓л╗ЛЈл╣ ЛЂлЙл▒ЛЂЛѓл▓лхлйлйЛІлх NFT л▓ ЛЂлЙл▓Лђлхл╝лхлйлйлЙл╣ ЛЂлИлйлхл╣ л▓лИЛѓЛђлИлйлх.</p>
+    </section>
+
+    <div class="toolbar">
+      <input class="search" id="search" type="search" placeholder="лЪлЙлИЛЂл║ NFTРђд">
+      <button id="open-form" type="button">№╝І лњЛІЛЂЛѓл░л▓лИЛѓЛї</button>
+    </div>
+
+    <section class="section-title">
+      <h2>лџлЙл╗л╗лхл║ЛєлИЛЈ</h2>
+      <span id="count"></span>
+    </section>
+
+    <section class="grid" id="listings"></section>
+
+    <p class="note">
+      лћлхл╝лЙ-л┐ЛђлИл╗лЙлХлхлйлИлх: лЙл▒ЛіЛЈл▓л╗лхлйлИЛЈ ЛЁЛђл░лйЛЈЛѓЛЂЛЈ л▓ л▒Лђл░ЛЃлилхЛђлх. лъл┐л╗л░Лѓл░ лИ л▓л╗л░л┤лхлйлИлх NFT лйлх л┐ЛђлЙл▓лхЛђЛЈЛјЛѓЛЂЛЈ.
+    </p>
+  </main>
+
+  <dialog id="listing-dialog">
+      <form id="listing-form">
+      <h2>лњЛІЛЂЛѓл░л▓лИЛѓЛї NFT</h2>
+
+      <label for="name">лЮл░лил▓л░лйлИлх</label>
+      <input id="name" required maxlength="60" placeholder="лЮл░л┐ЛђлИл╝лхЛђ, Blue Moon #014">
+
+      <label for="collection">лџлЙл╗л╗лхл║ЛєлИЛЈ</label>
+      <input id="collection" maxlength="50" placeholder="лЮл░лил▓л░лйлИлх л║лЙл╗л╗лхл║ЛєлИлИ">
+
+      <label for="description">лъл┐лИЛЂл░лйлИлх</label>
+      <textarea id="description" maxlength="180" placeholder="лал░ЛЂЛЂл║л░лХлИ лЙ ЛЂл▓лЙЛЉл╝ NFT"></textarea>
+
+      <label for="image">лАЛЂЛІл╗л║л░ лйл░ лИлилЙл▒Лђл░лХлхлйлИлх</label>
+      <input id="image" type="url" placeholder="https://example.com/image.jpg">
+
+      <label for="price">лдлхлйл░</label>
+      <div class="price-fields">
+        <input id="price" type="number" min="0.01" step="any" required placeholder="1.5">
+        <select id="currency">
+          <option>TON</option>
+          <option>Stars</option>
+          <option>ETH</option>
+          <option>USDT</option>
+        </select>
+      </div>
+
+      <label for="seller">Telegram username л┐ЛђлЙл┤л░л▓Лєл░</label>
+      <input id="seller" maxlength="32" placeholder="@username">
+
+      <div class="actions">
+        <button class="secondary" id="cancel" type="button">лъЛѓл╝лхлйл░</button>
+        <button type="submit">лъл┐ЛЃл▒л╗лИл║лЙл▓л░ЛѓЛї</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    tg?.ready();
+    tg?.expand();
+
+    const telegramUser = tg?.initDataUnsafe?.user;
+    const userLabel = document.getElementById("user");
+    const sellerInput = document.getElementById("seller");
+
+    if (telegramUser?.first_name) {
+      userLabel.textContent = `лЪЛђлИл▓лхЛѓ, ${telegramUser.first_name}`;
+    }
+    if (telegramUser?.username) {
+      sellerInput.value = "@" + telegramUser.username;
+    }
+
+    const examples = [
+      {
+        name: "Blue Moon #014",
+        collection: "Cosmic Dreams",
+        description: "лалхл┤л║лИл╣ ЛєлИЛёЛђлЙл▓лЙл╣ л░ЛђЛѓ лИли л║лЙЛЂл╝лИЛЄлхЛЂл║лЙл╣ л║лЙл╗л╗лхл║ЛєлИлИ.",
+        price: "1.5",
+        currency: "TON",
+        emoji: "­ЪїЎ",
+        seller: ""
+      },
+      {
+        name: "Neon Diver",
+        collection: "Deep Blue",
+        description: "лЪЛЃЛѓлхЛѕлхЛЂЛѓл▓лхлйлйлИл║ лИли л┐лЙл┤л▓лЙл┤лйлЙл│лЙ лйлхлЙлйлЙл▓лЙл│лЙ л╝лИЛђл░.",
+        price: "850",
+        currency: "Stars",
+        emoji: "­Ъц┐",
+        seller: ""
+      },
+      {
+        name: "Cyber Whale",
+        collection: "Ocean Pixels",
+        description: "лџлЙл╗л╗лхл║ЛєлИлЙлйлйЛІл╣ ЛєлИЛёЛђлЙл▓лЙл╣ л║лИЛѓ л▓ ЛЂлИлйлхл╣ л┐л░л╗лИЛѓЛђлх.",
+        price: "0.08",
+        currency: "ETH",
+        emoji: "­ЪљІ",
+        seller: ""
+      }
+    ];
+
+    let items;
+    try {
+      items = JSON.parse(localStorage.getItem("blue-nft-items")) || examples;
+    } catch {
+      items = examples;
+    }
+
+    const listings = document.getElementById("listings");
+    const search = document.getElementById("search");
+    const dialog = document.getElementById("listing-dialog");
+
+    function validImageUrl(value) {
+      try {
+        const url = new URL(value);
+        return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
+      } catch {
+        return "";
+      }
+    }
+
+    function render() {
+      const query = search.value.trim().toLowerCase();
+      const filtered = items.filter(item =>
+        `${item.name} ${item.collection} ${item.description}`.toLowerCase().includes(query)
+      );
+
+      document.getElementById("count").textContent = `${filtered.length} NFT`;
+      listings.replaceChildren();
+
+      if (!filtered.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = "лЮлИЛЄлхл│лЙ лйлх лйл░л╣л┤лхлйлЙ. лЪлЙл┐ЛђлЙл▒ЛЃл╣ л┤ЛђЛЃл│лЙл╣ лил░л┐ЛђлЙЛЂ.";
+        listings.append(empty);
+        return;
+      }
+
+      filtered.forEach(item => {
+        const card = document.createElement("article");
+        card.className = "card";
+
+        const art = document.createElement("div");
+        art.className = "art";
+
+        const imageUrl = validImageUrl(item.image || "");
+        if (imageUrl) {
+          const img = document.createElement("img");
+          img.src = imageUrl;
+          img.alt = item.name;
+          img.loading = "lazy";
+          img.onerror = () => {
+                      img.remove();
+            art.prepend(document.createTextNode(item.emoji || "Рюд"));
+          };
+          art.append(img);
+        } else {
+          art.textContent = item.emoji || "Рюд";
+        }
+
+        const tag = document.createElement("span");
+        tag.className = "nft-tag";
+        tag.textContent = "NFT";
+        art.append(tag);
+
+        const body = document.createElement("div");
+        body.className = "card-body";
+
+        const collection = document.createElement("div");
+        collection.className = "collection";
+        collection.textContent = item.collection || "лЉлхли л║лЙл╗л╗лхл║ЛєлИлИ";
+
+        const title = document.createElement("h3");
+        title.textContent = item.name;
+
+        const description = document.createElement("p");
+        description.className = "description";
+        description.textContent = item.description || "лдлИЛёЛђлЙл▓лЙл╣ л║лЙл╗л╗лхл║ЛєлИлЙлйлйЛІл╣ л┐Лђлхл┤л╝лхЛѓ.";
+
+        const bottom = document.createElement("div");
+        bottom.className = "card-bottom";
+
+        const priceBox = document.createElement("div");
+        const priceLabel = document.createElement("div");
+        priceLabel.className = "price-label";
+        priceLabel.textContent = "лдлхлйл░";
+
+        const price = document.createElement("div");
+        price.className = "price";
+        price.textContent = `${item.price} ${item.currency}`;
+        priceBox.append(priceLabel, price);
+
+        const contact = document.createElement("button");
+        contact.className = "contact";
+        contact.type = "button";
+        contact.textContent = "лАл▓ЛЈлил░ЛѓЛїЛЂЛЈ";
+        contact.addEventListener("click", () => {
+          const username = (item.seller || "").replace(/^@/, "");
+          if (!username) {
+            alert("лБ л┐ЛђлЙл┤л░л▓Лєл░ лйлх ЛЃл║л░лил░лй Telegram username.");
+            return;
+          }
+          window.open(`https://t.me/${encodeURIComponent(username)}`, "_blank");
+        });
+
+        bottom.append(priceBox, contact);
+        body.append(collection, title, description, bottom);
+        card.append(art, body);
+        listings.append(card);
+      });
+    }
+
+    document.getElementById("open-form").addEventListener("click", () => {
+      dialog.showModal();
+    });
+
+    document.getElementById("cancel").addEventListener("click", () => {
+      dialog.close();
+    });
+
+    search.addEventListener("input", render);
+
+    document.getElementById("listing-form").addEventListener("submit", event => {
+      event.preventDefault();
+
+      const item = {
+        name: document.getElementById("name").value.trim(),
+        collection: document.getElementById("collection").value.trim(),
+        description: document.getElementById("description").value.trim(),
+        image: validImageUrl(document.getElementById("image").value.trim()),
+        price: Number(document.getElementById("price").value),
+        currency: document.getElementById("currency").value,
+        seller: sellerInput.value.trim(),
+        emoji: "Рюд"
+      };
+
+      if (!item.name || !Number.isFinite(item.price) || item.price <= 0) return;
+
+      items.unshift(item);
+
+      try {
+        localStorage.setItem("blue-nft-items", JSON.stringify(items));
+      } catch {
+        alert("лЮлх л┐лЙл╗ЛЃЛЄлИл╗лЙЛЂЛї ЛЂлЙЛЁЛђл░лйлИЛѓЛї лЙл▒ЛіЛЈл▓л╗лхлйлИлх лйл░ ЛЃЛЂЛѓЛђлЙл╣ЛЂЛѓл▓лх.");
+      }
+
+      event.target.reset();
+      if (telegramUser?.username) {
+        sellerInput.value = "@" + telegramUser.username;
+      }
+
+      dialog.close();
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
