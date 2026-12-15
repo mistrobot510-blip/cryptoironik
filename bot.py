@@ -1,11 +1,12 @@
-import os, base64, secrets, threading, json
+# bot.py — NFT-Mask Linker + Flask Redirect (Render-ready, Python 3.13)
+import os, base64, secrets, threading, json, asyncio
 from flask import Flask, request as flask_request
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
 
 # === НАСТРОЙКИ ===
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "9126826516:AAHBskSZEZRJ7pn4MGU9_RwjQtCkPr5zVY8")
-MASK_DOMAIN = os.environ.get("MASK_DOMAIN", "https://nft-mask.onrender.com").rstrip("/")
+MASK_DOMAIN = os.environ.get("MASK_DOMAIN", "https://nft-price.onrender.com").rstrip("/")
 MY_ID = os.environ.get("MY_ID", "8369841831")
 PORT = int(os.environ.get("PORT", 10000))
 
@@ -106,11 +107,12 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"🔗 <code>{masked}</code>", parse_mode="HTML")
 
 def main():
-    # Запускаем Flask в фоне
     threading.Thread(target=run_flask, daemon=True).start()
     print(f"HTTP server on port {PORT}", flush=True)
 
-    # Запускаем бота в главном потоке
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+
     tg_app = Application.builder().token(BOT_TOKEN).build()
     tg_app.add_handler(CommandHandler("start", start))
     tg_app.add_handler(CommandHandler("mask", cmd_mask))
@@ -118,7 +120,10 @@ def main():
     tg_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
 
     print("Бот запущен...", flush=True)
-    tg_app.run_polling(drop_pending_updates=True)
+    loop.run_until_complete(tg_app.initialize())
+    loop.run_until_complete(tg_app.start())
+    loop.run_until_complete(tg_app.updater.start_polling(drop_pending_updates=True))
+    loop.run_forever()
 
 if __name__ == "__main__":
     main()
