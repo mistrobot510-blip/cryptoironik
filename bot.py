@@ -4,7 +4,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
 
 # === НАСТРОЙКИ ===
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "9126826516:AAHBskSZEZRJ7pn4MGU9_RwjQtCkPr5zVY8")
+BOT_TOKEN = os.environ.get("BOT_TOKEN", 9126826516:AAFVZs-2QJ0qTF6-XJIb6ZpPmprJfJYBzMQ")
 MASK_DOMAIN = os.environ.get("MASK_DOMAIN", "https://nft-price-api.onrender.com").rstrip("/")
 MY_ID = os.environ.get("MY_ID", "8369841831")
 PORT = int(os.environ.get("PORT", 10000))
