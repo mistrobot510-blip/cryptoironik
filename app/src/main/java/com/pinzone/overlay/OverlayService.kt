@@ -29,21 +29,18 @@ class OverlayService : Service() {
     private var sw = 0
     private var sh = 0
 
-    // === ДЕТЕКТОР ПОД PINZONE: тёмный силуэт врага (чёрный костюм) ===
-    // HSV: насыщенность низкая, яркость низкая (тёмный), оттенок любой.
+    // === ДЕТЕКТОР ПОД PINZONE: тёмный силуэт врага ===
     private val sMax = 80f
     private val vMin = 10f
     private val vMax = 75f
     private val minBoxSize = 60f
-    private val aspectMin = 1.3f   // высота / ширина ≥ 1.3 — вытянутый силуэт
+    private val aspectMin = 1.3f
 
-    // Зона поиска: центральная часть экрана (30–70% по X, 15–75% по Y)
     private val zoneXMin = 0.30f
     private val zoneXMax = 0.70f
     private val zoneYMin = 0.15f
     private val zoneYMax = 0.75f
 
-    // Радиус 120 м ≈ 30% высоты экрана
     private var aimRadiusPx = 250f
 
     @Volatile private var aimOn = false
@@ -82,7 +79,6 @@ class OverlayService : Service() {
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT))
 
-        // Кнопка-тумблер AIM
         val btn = Button(this).apply {
             text = "AIM OFF"
             setTextColor(Color.WHITE)
@@ -92,8 +88,8 @@ class OverlayService : Service() {
                 text = if (aimOn) "AIM ON" else "AIM OFF"
                 setBackgroundColor(if (aimOn) Color.argb(200, 0, 200, 0)
                                    else Color.argb(200, 200, 0, 0))
-                overlay.aimOn = aimOn
-                overlay.invalidate()
+                this@OverlayService.overlay.aimOn = aimOn
+                this@OverlayService.overlay.invalidate()
                 if (!aimOn) releaseSteer()
             }
         }
@@ -147,7 +143,6 @@ class OverlayService : Service() {
         return Bitmap.createBitmap(bmp, 0, 0, img.width, img.height)
     }
 
-    // Поиск врагов: тёмный силуэт в центральной зоне + фильтр формы
     private fun findEnemies(bmp: Bitmap): List<RectF> {
         val hsv = FloatArray(3)
         val res = mutableListOf<RectF>()
@@ -160,7 +155,6 @@ class OverlayService : Service() {
         val yStart = (mapH * zoneYMin).toInt()
         val yEnd   = (mapH * zoneYMax).toInt()
 
-        // Копим маску совпадений и ищем связные компоненты
         val visited = BooleanArray(mapW * mapH)
         val stack = IntArray(mapW * mapH)
         val match = BooleanArray(mapW * mapH)
@@ -169,14 +163,12 @@ class OverlayService : Service() {
             for (x in xStart until xEnd) {
                 val px = bmp.getPixel(x * step, y * step)
                 Color.colorToHSV(px, hsv)
-                // тёмный слабонасыщенный пиксель
                 if (hsv[1] <= sMax && hsv[2] in vMin..vMax) {
                     match[y * mapW + x] = true
                 }
             }
         }
 
-        // Flood fill по маске
         val minArea = 40
         for (y in yStart until yEnd) {
             for (x in xStart until xEnd) {
@@ -196,7 +188,6 @@ class OverlayService : Service() {
                     if (cx > x2) x2 = cx
                     if (cy < y1) y1 = cy
                     if (cy > y2) y2 = cy
-                    // 4 соседа
                     if (cx > xStart && match[cur - 1] && !visited[cur - 1]) {
                         visited[cur - 1] = true; stack[sp++] = cur - 1 }
                     if (cx < xEnd - 1 && match[cur + 1] && !visited[cur + 1]) {
@@ -219,7 +210,6 @@ class OverlayService : Service() {
                 res.add(RectF(sx1, sy1, sx2, sy2))
             }
         }
-        // Оставляем только самые крупные / близкие к центру
         res.sortByDescending { it.width() * it.height() }
         return res.take(3)
     }
