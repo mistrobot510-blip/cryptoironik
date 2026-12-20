@@ -16,11 +16,13 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
+      - name: Prepare Gradle wrapper
+        run: |
+          if [ -f gradlew ]; then chmod +x gradlew; fi
+          if [ ! -f gradlew ]; then gradle wrapper --gradle-version 8.4; fi
 
       - name: Build debug APK
-        run: |
-          if [ -f gradlew ]; then chmod +x gradlew; ./gradlew assembleDebug; else gradle assembleDebug; fi
+        run: ./gradlew assembleDebug
 
       - uses: actions/upload-artifact@v4
         with:
