@@ -1,5 +1,8 @@
 package com.pinzone.overlay
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.app.*
 import android.content.Context
@@ -14,6 +17,7 @@ import android.media.projection.MediaProjectionManager
 import android.os.*
 import android.util.DisplayMetrics
 import android.view.*
+import android.view.animation.DecelerateInterpolator
 import android.widget.*
 import androidx.core.app.NotificationCompat
 import rikka.shizuku.Shizuku
@@ -49,12 +53,11 @@ class OverlayService : Service() {
     private var sw = 0
     private var sh = 0
 
-    // === ДЕТЕКТОР (тёмный силуэт) ===
-    private val sMax = 80f
-    private val vMin = 10f
-    private val vMax = 75f
-    private val minBoxSize = 60f
-    private val aspectMin = 1.3f
+    // === ДЕТЕКТОР (белая грудка врага) ===
+    private val whiteVMin = 170f
+    private val whiteSMax = 70f
+    private val minWhiteArea = 60
+    private val minWhiteBox = 30f
 
     // === ПАРАМЕТРЫ, УПРАВЛЯЕМЫЕ ПОЛЗУНКАМИ ===
     private var aimFovPx = 360f
@@ -139,24 +142,70 @@ class OverlayService : Service() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density * uiScale).toInt()
 
+    private fun animatePanel(show: Boolean) {
+        if (show) {
+            panel.visibility = View.VISIBLE
+            panel.alpha = 0f
+            panel.translationY = -dp(16).toFloat()
+            val anim = ObjectAnimator.ofFloat(panel, "alpha", 0f, 1f).setDuration(160)
+            val trans = ObjectAnimator.ofFloat(panel, "translationY", -dp(16).toFloat(), 0f).setDuration(160)
+            anim.interpolator = DecelerateInterpolator()
+            trans.interpolator = DecelerateInterpolator()
+            anim.start(); trans.start()
+        } else {
+            val anim = ObjectAnimator.ofFloat(panel, "alpha", panel.alpha, 0f).setDuration(120)
+            anim.interpolator = DecelerateInterpolator()
+            anim.addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (!menuExpanded) panel.visibility = View.INVISIBLE
+                }
+            })
+            anim.start()
+        }
+    }
+
+    private fun label(t: String): TextView = TextView(this).apply {
+        text = t
+        setTextColor(Color.WHITE)
+        textSize = 14f * uiScale
+    }
+
+    private fun seek(max: Int, progress: Int, onChange: (Int) -> Unit): SeekBar =
+        SeekBar(this).apply {
+            this.max = max
+            this.progress = progress
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                private var last = progress
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                    if (p != last) { last = p; onChange(p) }
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun buildMenu() {
         menuRoot = FrameLayout(this)
+
         menuBtn = TextView(this).apply {
             text = "Cheat"
             setTextColor(Color.WHITE)
-            textSize = 14f * uiScale
+            textSize = 16f * uiScale
             gravity = Gravity.CENTER
             setBackgroundColor(Color.parseColor("#CC1E1E1E"))
-            setPadding(dp(20), dp(14), dp(20), dp(14))
+            setPadding(dp(28), dp(18), dp(28), dp(18))
         }
 
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#DD121212"))
-            setPadding(dp(20), dp(16), dp(20), dp(16))
-            visibility = View.GONE
+            setBackgroundColor(Color.parseColor("#E0121212"))
+            setPadding(dp(24), dp(20), dp(24), dp(20))
+            visibility = View.INVISIBLE
+            alpha = 0f
         }
+        panel.layoutParams = FrameLayout.LayoutParams(
+            dp(280).coerceAtLeast(dp(220)), FrameLayout.LayoutParams.WRAP_CONTENT)
 
         aimLabel = label("AIM FOV: 360")
         aimFovSeek = seek(360, 360) { p ->
@@ -216,11 +265,15 @@ class OverlayService : Service() {
         panel.addView(espScaleLabel); panel.addView(espScaleSeek)
         panel.addView(aimToggle)
 
-        menuRoot.addView(menuBtn)
+        // Панель снизу, кнопка сверху — тап идёт в кнопку
         menuRoot.addView(panel)
+        menuRoot.addView(menuBtn)
 
         var downX = 0f; var downY = 0f
         var startX = 0f; var startY = 0f
+        var moved = false
+        val dragThreshold = dp(8).toFloat()
+
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -237,18 +290,24 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_DOWN -> {
                     downX = ev.rawX; downY = ev.rawY
                     startX = lp.x.toFloat(); startY = lp.y.toFloat()
+                    moved = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    lp.x = (startX + (ev.rawX - downX)).toInt()
-                    lp.y = (startY + (ev.rawY - downY)).toInt()
-                    wm.updateViewLayout(menuRoot, lp)
+                    val dx = ev.rawX - downX
+                    val dy = ev.rawY - downY
+                    if (!moved && hypot(dx, dy) > dragThreshold) moved = true
+                    if (moved) {
+                        lp.x = (startX + dx).toInt()
+                        lp.y = (startY + dy).toInt()
+                        wm.updateViewLayout(menuRoot, lp)
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (hypot(ev.rawX - downX, ev.rawY - downY) < 15f) {
+                    if (!moved) {
                         menuExpanded = !menuExpanded
-                        panel.visibility = if (menuExpanded) View.VISIBLE else View.GONE
+                        animatePanel(menuExpanded)
                     }
                     true
                 }
@@ -258,23 +317,6 @@ class OverlayService : Service() {
 
         wm.addView(menuRoot, lp)
     }
-
-    private fun label(t: String): TextView = TextView(this).apply {
-        text = t
-        setTextColor(Color.WHITE)
-        textSize = 13f * uiScale
-    }
-
-    private fun seek(max: Int, progress: Int, onChange: (Int) -> Unit): SeekBar =
-        SeekBar(this).apply {
-            this.max = max
-            this.progress = progress
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) = onChange(p)
-                override fun onStartTrackingTouch(s: SeekBar?) {}
-                override fun onStopTrackingTouch(s: SeekBar?) {}
-            })
-        }
 
     // ===== ЗАХВАТ =====
 
@@ -288,20 +330,20 @@ class OverlayService : Service() {
         return Bitmap.createBitmap(bmp, 0, 0, img.width, img.height)
     }
 
-    // ===== ДЕТЕКТОР =====
+    // ===== ДЕТЕКТОР (белая грудка врага) =====
 
     private fun findEnemies(bmp: Bitmap): List<RectF> {
         val hsv = FloatArray(3)
         val res = mutableListOf<RectF>()
-        val step = 4
+        val step = 3
         val mapW = bmp.width / step
         val mapH = bmp.height / step
 
         val zoneW = espFovFactor
         val zoneXMin = 0.5f - zoneW * 0.5f
         val zoneXMax = 0.5f + zoneW * 0.5f
-        val zoneYMin = 0.15f
-        val zoneYMax = 0.75f
+        val zoneYMin = 0.10f
+        val zoneYMax = 0.85f
 
         val xStart = (mapW * zoneXMin).toInt().coerceIn(0, mapW - 1)
         val xEnd   = (mapW * zoneXMax).toInt().coerceIn(1, mapW)
@@ -316,13 +358,12 @@ class OverlayService : Service() {
             for (x in xStart until xEnd) {
                 val px = bmp.getPixel(x * step, y * step)
                 Color.colorToHSV(px, hsv)
-                if (hsv[1] <= sMax && hsv[2] in vMin..vMax) {
+                if (hsv[2] >= whiteVMin && hsv[1] <= whiteSMax) {
                     match[y * mapW + x] = true
                 }
             }
         }
 
-        val minArea = 40
         for (y in yStart until yEnd) {
             for (x in xStart until xEnd) {
                 val idx = y * mapW + x
@@ -350,7 +391,7 @@ class OverlayService : Service() {
                     if (cy < yEnd - 1 && match[cur + mapW] && !visited[cur + mapW]) {
                         visited[cur + mapW] = true; stack[sp++] = cur + mapW }
                 }
-                if (area < minArea) continue
+                if (area < minWhiteArea) continue
 
                 val sx1 = x1 * step.toFloat() * sw / bmp.width
                 val sx2 = x2 * step.toFloat() * sw / bmp.width
@@ -358,13 +399,13 @@ class OverlayService : Service() {
                 val sy2 = y2 * step.toFloat() * sh / bmp.height
                 val rw = sx2 - sx1
                 val rh = sy2 - sy1
-                if (rw < minBoxSize || rh < minBoxSize) continue
-                if (rh / rw < aspectMin) continue
+                if (rw < minWhiteBox || rh < minWhiteBox) continue
 
-                val maxSizeAllowed = (espDistM / 200f) * (sh * 0.35f)
-                if (rw > maxSizeAllowed || rh > maxSizeAllowed * 2.2f) continue
-
-                res.add(RectF(sx1, sy1, sx2, sy2))
+                // Расширяем рамку вниз и в стороны — белая грудка это центр врага
+                val padX = rw * 0.6f
+                val padTop = rh * 1.2f
+                val padBottom = rh * 1.6f
+                res.add(RectF(sx1 - padX, sy1 - padTop, sx2 + padX, sy2 + padBottom))
             }
         }
         res.sortByDescending { it.width() * it.height() }
