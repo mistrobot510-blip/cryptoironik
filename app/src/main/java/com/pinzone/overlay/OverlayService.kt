@@ -1,5 +1,6 @@
 package com.pinzone.overlay
 
+import android.annotation.SuppressLint
 import android.app.*
 import android.content.Context
 import android.content.Intent
@@ -13,7 +14,7 @@ import android.media.projection.MediaProjectionManager
 import android.os.*
 import android.util.DisplayMetrics
 import android.view.*
-import android.widget.Button
+import android.widget.*
 import androidx.core.app.NotificationCompat
 import rikka.shizuku.Shizuku
 import kotlin.math.hypot
@@ -26,22 +27,48 @@ class OverlayService : Service() {
     private lateinit var overlay: OverlayView
     private lateinit var wm: WindowManager
 
+    // Меню
+    private lateinit var menuRoot: FrameLayout
+    private lateinit var menuBtn: TextView
+    private lateinit var panel: LinearLayout
+    private lateinit var aimFovSeek: SeekBar
+    private lateinit var espFovSeek: SeekBar
+    private lateinit var aimDistSeek: SeekBar
+    private lateinit var espDistSeek: SeekBar
+    private lateinit var uiScaleSeek: SeekBar
+    private lateinit var espScaleSeek: SeekBar
+    private lateinit var aimLabel: TextView
+    private lateinit var espFovLabel: TextView
+    private lateinit var aimDistLabel: TextView
+    private lateinit var espDistLabel: TextView
+    private lateinit var uiScaleLabel: TextView
+    private lateinit var espScaleLabel: TextView
+    private lateinit var aimToggle: Button
+    private var menuExpanded = false
+
     private var sw = 0
     private var sh = 0
 
-    // === ДЕТЕКТОР ПОД PINZONE: тёмный силуэт врага ===
+    // === ДЕТЕКТОР (тёмный силуэт) ===
     private val sMax = 80f
     private val vMin = 10f
     private val vMax = 75f
     private val minBoxSize = 60f
     private val aspectMin = 1.3f
 
-    private val zoneXMin = 0.30f
-    private val zoneXMax = 0.70f
-    private val zoneYMin = 0.15f
-    private val zoneYMax = 0.75f
-
-    private var aimRadiusPx = 250f
+    // === ПАРАМЕТРЫ, УПРАВЛЯЕМЫЕ ПОЛЗУНКАМИ ===
+    // AIM FOV: радиус в пикселях, 0..360 (вычисляется из sh)
+    private var aimFovPx = 360f
+    // ESP FOV: зона поиска, 50..300% ширины экрана (0.5..3.0)
+    private var espFovFactor = 1.0f
+    // AIM distance: 0..150 м (120 м ≈ 30% высоты)
+    private var aimDistM = 120f
+    // ESP distance: 0..200 м (фильтр размера)
+    private var espDistM = 200f
+    // Размер UI меню: 50..150%
+    private var uiScale = 1.0f
+    // Размер ESP: 50..200%
+    private var espScale = 1.0f
 
     @Volatile private var aimOn = false
 
@@ -53,6 +80,7 @@ class OverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    @SuppressLint("ClickableViewAccessibility")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(1, notification())
 
@@ -67,8 +95,10 @@ class OverlayService : Service() {
         wm.defaultDisplay.getRealMetrics(dm)
         sw = dm.widthPixels
         sh = dm.heightPixels
-        aimRadiusPx = sh * 0.30f
 
+        aimFovPx = sh * 0.30f // старт: 120 м ≈ 30% высоты
+
+        // 1) Слой ESP (не ловит касания)
         overlay = OverlayView(this)
         wm.addView(overlay, WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -79,32 +109,10 @@ class OverlayService : Service() {
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT))
 
-        val btn = Button(this).apply {
-            text = "AIM OFF"
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.argb(200, 200, 0, 0))
-            setOnClickListener {
-                aimOn = !aimOn
-                text = if (aimOn) "AIM ON" else "AIM OFF"
-                setBackgroundColor(if (aimOn) Color.argb(200, 0, 200, 0)
-                                   else Color.argb(200, 200, 0, 0))
-                this@OverlayService.overlay.aimOn = aimOn
-                this@OverlayService.overlay.invalidate()
-                if (!aimOn) releaseSteer()
-            }
-        }
-        val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = 40
-            y = 120
-        }
-        wm.addView(btn, lp)
+        // 2) Окно меню
+        buildMenu()
 
+        // 3) Захват
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = mpm.getMediaProjection(code, data)
 
@@ -133,6 +141,155 @@ class OverlayService : Service() {
         return START_STICKY
     }
 
+    // ===== МЕНЮ =====
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density * uiScale).toInt()
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun buildMenu() {
+        menuRoot = FrameLayout(this)
+        menuBtn = TextView(this).apply {
+            text = "Cheat"
+            setTextColor(Color.WHITE)
+            textSize = 14f * uiScale
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#CC1E1E1E"))
+            setPadding(dp(20), dp(14), dp(20), dp(14))
+        }
+
+        panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#DD121212"))
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+            visibility = View.GONE
+        }
+
+        // --- AIM FOV ---
+        aimLabel = label("AIM FOV: 360")
+        aimFovSeek = seek(360, 360) { p ->
+            aimFovPx = p * sh * 0.0025f
+            aimLabel.text = "AIM FOV: $p"
+        }
+
+        // --- ESP FOV ---
+        espFovLabel = label("ESP FOV: 100%")
+        espFovSeek = seek(250, 100) { p ->
+            espFovFactor = (p + 50) / 100f
+            espFovLabel.text = "ESP FOV: ${p + 50}%"
+        }
+
+        // --- AIM DIST ---
+        aimDistLabel = label("Аим дист: 120 м")
+        aimDistSeek = seek(150, 120) { p ->
+            aimDistM = p.toFloat()
+            aimDistLabel.text = "Аим дист: $p м"
+        }
+
+        // --- ESP DIST ---
+        espDistLabel = label("ESP дист: 200 м")
+        espDistSeek = seek(200, 200) { p ->
+            espDistM = p.toFloat()
+            espDistLabel.text = "ESP дист: $p м"
+        }
+
+        // --- UI SCALE ---
+        uiScaleLabel = label("Размер UI: 100%")
+        uiScaleSeek = seek(100, 50) { p ->
+            uiScale = (p + 50) / 100f
+            uiScaleLabel.text = "Размер UI: ${p + 50}%"
+        }
+
+        // --- ESP SCALE ---
+        espScaleLabel = label("Размер ESP: 100%")
+        espScaleSeek = seek(150, 50) { p ->
+            espScale = (p + 50) / 100f
+            espScaleLabel.text = "Размер ESP: ${p + 50}%"
+        }
+
+        aimToggle = Button(this).apply {
+            text = "AIM OFF"
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#C80000"))
+            setOnClickListener {
+                aimOn = !aimOn
+                text = if (aimOn) "AIM ON" else "AIM OFF"
+                setBackgroundColor(Color.parseColor(if (aimOn) "#00B400" else "#C80000"))
+                overlay.aimOn = aimOn
+                overlay.invalidate()
+                if (!aimOn) releaseSteer()
+            }
+        }
+
+        panel.addView(aimLabel); panel.addView(aimFovSeek)
+        panel.addView(espFovLabel); panel.addView(espFovSeek)
+        panel.addView(aimDistLabel); panel.addView(aimDistSeek)
+        panel.addView(espDistLabel); panel.addView(espDistSeek)
+        panel.addView(uiScaleLabel); panel.addView(uiScaleSeek)
+        panel.addView(espScaleLabel); panel.addView(espScaleSeek)
+        panel.addView(aimToggle)
+
+        menuRoot.addView(menuBtn)
+        menuRoot.addView(panel)
+
+        var downX = 0f; var downY = 0f
+        var startX = 0f; var startY = 0f
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 24
+            y = 160
+        }
+
+        menuBtn.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.rawX; downY = ev.rawY
+                    startX = lp.x.toFloat(); startY = lp.y.toFloat()
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    lp.x = (startX + (ev.rawX - downX)).toInt()
+                    lp.y = (startY + (ev.rawY - downY)).toInt()
+                    wm.updateViewLayout(menuRoot, lp)
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (hypot(ev.rawX - downX, ev.rawY - downY) < 15f) {
+                        menuExpanded = !menuExpanded
+                        panel.visibility = if (menuExpanded) View.VISIBLE else View.GONE
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+
+        wm.addView(menuRoot, lp)
+    }
+
+    private fun label(t: String): TextView = TextView(this).apply {
+        text = t
+        setTextColor(Color.WHITE)
+        textSize = 13f * uiScale
+    }
+
+    private fun seek(max: Int, progress: Int, onChange: (Int) -> Unit): SeekBar =
+        SeekBar(this).apply {
+            this.max = max
+            this.progress = progress
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) = onChange(p)
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        }
+
+    // ===== ЗАХВАТ =====
+
     private fun toBitmap(img: Image): Bitmap {
         val p = img.planes[0]
         val buf = p.buffer
@@ -143,6 +300,8 @@ class OverlayService : Service() {
         return Bitmap.createBitmap(bmp, 0, 0, img.width, img.height)
     }
 
+    // ===== ДЕТЕКТОР =====
+
     private fun findEnemies(bmp: Bitmap): List<RectF> {
         val hsv = FloatArray(3)
         val res = mutableListOf<RectF>()
@@ -150,10 +309,16 @@ class OverlayService : Service() {
         val mapW = bmp.width / step
         val mapH = bmp.height / step
 
-        val xStart = (mapW * zoneXMin).toInt()
-        val xEnd   = (mapW * zoneXMax).toInt()
-        val yStart = (mapH * zoneYMin).toInt()
-        val yEnd   = (mapH * zoneYMax).toInt()
+        val zoneW = espFovFactor
+        val zoneXMin = 0.5f - zoneW * 0.5f
+        val zoneXMax = 0.5f + zoneW * 0.5f
+        val zoneYMin = 0.15f
+        val zoneYMax = 0.75f
+
+        val xStart = (mapW * zoneXMin).toInt().coerceIn(0, mapW - 1)
+        val xEnd   = (mapW * zoneXMax).toInt().coerceIn(1, mapW)
+        val yStart = (mapH * zoneYMin).toInt().coerceIn(0, mapH - 1)
+        val yEnd   = (mapH * zoneYMax).toInt().coerceIn(1, mapH)
 
         val visited = BooleanArray(mapW * mapH)
         val stack = IntArray(mapW * mapH)
@@ -207,6 +372,10 @@ class OverlayService : Service() {
                 val rh = sy2 - sy1
                 if (rw < minBoxSize || rh < minBoxSize) continue
                 if (rh / rw < aspectMin) continue
+
+                val maxSizeAllowed = (espDistM / 200f) * (sh * 0.35f)
+                if (rw > maxSizeAllowed || rh > maxSizeAllowed * 2.2f) continue
+
                 res.add(RectF(sx1, sy1, sx2, sy2))
             }
         }
@@ -214,9 +383,13 @@ class OverlayService : Service() {
         return res.take(3)
     }
 
+    // ===== АИМ =====
+
     private fun steerToNearest(boxes: List<RectF>) {
         val cx = sw / 2f
         val cy = sh / 2f
+
+        val aimRadiusPx = (aimDistM / 150f) * aimFovPx
 
         var best: RectF? = null
         var bestDist = aimRadiusPx
@@ -289,7 +462,7 @@ class OverlayService : Service() {
         }
         return NotificationCompat.Builder(this, ch)
             .setContentTitle("PinZone Overlay")
-            .setContentText("AIM готов")
+            .setContentText("Cheat активен")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .build()
     }
@@ -300,6 +473,7 @@ class OverlayService : Service() {
         vd?.release()
         projection?.stop()
         if (::overlay.isInitialized) wm.removeView(overlay)
+        if (::menuRoot.isInitialized) wm.removeView(menuRoot)
         super.onDestroy()
     }
 
@@ -310,18 +484,21 @@ class OverlayService : Service() {
         private val boxPaint = Paint().apply {
             color = Color.RED
             style = Paint.Style.STROKE
-            strokeWidth = 4f
+            strokeWidth = 4f * espScale
         }
         private val radiusPaint = Paint().apply {
             color = Color.argb(80, 255, 255, 0)
             style = Paint.Style.STROKE
-            strokeWidth = 2f
+            strokeWidth = 2f * espScale
         }
 
         override fun onDraw(canvas: Canvas) {
             val cx = width / 2f
             val cy = height / 2f
-            if (aimOn) canvas.drawCircle(cx, cy, aimRadiusPx, radiusPaint)
+            if (aimOn) {
+                val aimRadiusPx = (aimDistM / 150f) * aimFovPx
+                canvas.drawCircle(cx, cy, aimRadiusPx, radiusPaint)
+            }
             for (b in boxes) canvas.drawRect(b, boxPaint)
         }
     }
