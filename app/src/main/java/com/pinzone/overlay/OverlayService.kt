@@ -57,17 +57,11 @@ class OverlayService : Service() {
     private val aspectMin = 1.3f
 
     // === ПАРАМЕТРЫ, УПРАВЛЯЕМЫЕ ПОЛЗУНКАМИ ===
-    // AIM FOV: радиус в пикселях, 0..360 (вычисляется из sh)
     private var aimFovPx = 360f
-    // ESP FOV: зона поиска, 50..300% ширины экрана (0.5..3.0)
     private var espFovFactor = 1.0f
-    // AIM distance: 0..150 м (120 м ≈ 30% высоты)
     private var aimDistM = 120f
-    // ESP distance: 0..200 м (фильтр размера)
     private var espDistM = 200f
-    // Размер UI меню: 50..150%
     private var uiScale = 1.0f
-    // Размер ESP: 50..200%
     private var espScale = 1.0f
 
     @Volatile private var aimOn = false
@@ -96,7 +90,7 @@ class OverlayService : Service() {
         sw = dm.widthPixels
         sh = dm.heightPixels
 
-        aimFovPx = sh * 0.30f // старт: 120 м ≈ 30% высоты
+        aimFovPx = sh * 0.30f
 
         // 1) Слой ESP (не ловит касания)
         overlay = OverlayView(this)
@@ -164,42 +158,36 @@ class OverlayService : Service() {
             visibility = View.GONE
         }
 
-        // --- AIM FOV ---
         aimLabel = label("AIM FOV: 360")
         aimFovSeek = seek(360, 360) { p ->
             aimFovPx = p * sh * 0.0025f
             aimLabel.text = "AIM FOV: $p"
         }
 
-        // --- ESP FOV ---
         espFovLabel = label("ESP FOV: 100%")
         espFovSeek = seek(250, 100) { p ->
             espFovFactor = (p + 50) / 100f
             espFovLabel.text = "ESP FOV: ${p + 50}%"
         }
 
-        // --- AIM DIST ---
         aimDistLabel = label("Аим дист: 120 м")
         aimDistSeek = seek(150, 120) { p ->
             aimDistM = p.toFloat()
             aimDistLabel.text = "Аим дист: $p м"
         }
 
-        // --- ESP DIST ---
         espDistLabel = label("ESP дист: 200 м")
         espDistSeek = seek(200, 200) { p ->
             espDistM = p.toFloat()
             espDistLabel.text = "ESP дист: $p м"
         }
 
-        // --- UI SCALE ---
         uiScaleLabel = label("Размер UI: 100%")
         uiScaleSeek = seek(100, 50) { p ->
             uiScale = (p + 50) / 100f
             uiScaleLabel.text = "Размер UI: ${p + 50}%"
         }
 
-        // --- ESP SCALE ---
         espScaleLabel = label("Размер ESP: 100%")
         espScaleSeek = seek(150, 50) { p ->
             espScale = (p + 50) / 100f
@@ -214,8 +202,8 @@ class OverlayService : Service() {
                 aimOn = !aimOn
                 text = if (aimOn) "AIM ON" else "AIM OFF"
                 setBackgroundColor(Color.parseColor(if (aimOn) "#00B400" else "#C80000"))
-                overlay.aimOn = aimOn
-                overlay.invalidate()
+                this@OverlayService.overlay.aimOn = aimOn
+                this@OverlayService.overlay.invalidate()
                 if (!aimOn) releaseSteer()
             }
         }
